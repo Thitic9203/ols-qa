@@ -43,7 +43,7 @@ If anything is missing, stop and say exactly what to fix.
 
 Helpers (run by their path inside this skill folder; never guess an install path):
 - `scripts/vpn_check.sh` → `VPN_ON` / `VPN_OFF`
-- `scripts/tf.sh <file.js> [tab-url-substring]` → runs a JS file in the Taskfolio tab and prints the result. Write JS files to the session scratchpad; escape non-ASCII as `\uXXXX`. `execute` does not await promises — click in one call, read in the next. Wrap each call in an IIFE with `try/catch` returning the error text (a bare statement returns `null` on error).
+- `scripts/tf.sh <file.js> [tab-url-substring]` → runs a JS file in the Taskfolio tab and prints the result. Optional `TF_CMUX=1` also tries a cmux browser surface. Write JS files to the session scratchpad; escape non-ASCII as `\uXXXX`. `execute` does not await promises — click in one call, read in the next. Wrap each call in an IIFE with `try/catch` returning the error text (a bare statement returns `null` on error).
 
 ---
 
@@ -54,6 +54,7 @@ Helpers (run by their path inside this skill folder; never guess an install path
    - Jira draft: key (e.g. `PROJ-100`) + title.
    - Meeting draft: `Meeting · <subcategory>` + title + `HH:MM–HH:MM · duration`.
 3. Only days up to **today** in the user's timezone (default Asia/Bangkok). Leave future days untouched.
+4. Skip a day whose `WORKED` ≥ 8 h and that has no draft left; report it as complete. Today before the guide's end of day → fill to the end of day, mark the day `not finished` and say which slots are projected (no evidence yet).
 
 ## Step 2 — Evidence per day
 
@@ -64,7 +65,7 @@ Per day 00:00–24:00. If a source fails, say so in the proposal.
 | Me | `atlassianUserInfo` → accountId; Slack user id from the Slack tool description |
 | Jira changes | JQL `issue in updatedBy("<accountId>", "<day>", "<day+1>")` (`currentUser()` does not work inside `updatedBy`). Per hit, read the issue with changelog + comments; keep only the user's changes/comments inside the day, with time. Large results are saved to a file — filter with `jq`. |
 | Bugs opened | `reporter = currentUser() AND issuetype = Bug AND created >= "<day>" AND created < "<day+1>"` |
-| Slack | Sent: `from:<@ME> on:<YYYY-MM-DD>`. Mentions: `on:<YYYY-MM-DD> -from:<@ME>`, keep hits containing `<@ME`. Read a thread only when the hit alone is unclear. |
+| Slack | Sent: `from:<@ME> on:<YYYY-MM-DD>`. Mentions: keyword `@<first name>` with filter `on:<YYYY-MM-DD> -from:<@ME>`, keep hits containing `<@ME` (searching the raw `<@ME>` string returns unrelated bot messages). Read a thread only when the hit alone is unclear. |
 | Calendar | Primary calendar events of the day; drop events the user declined. |
 
 Write an **evidence list** per day: one line per distinct piece of work (card + event, meeting, bug, support thread) with its time. Step 4's completeness check runs against this list.
@@ -73,14 +74,15 @@ Write an **evidence list** per day: one line per distinct piece of work (card + 
 
 Target **at least 8 h per working day**. 8 h is a minimum, not a cap — never cut evidenced work to fit.
 
-- **Meetings:** keep with Calendar start–end. Remove meetings the user declined or that are not on their Calendar. A meeting attended but never answered still counts — ask only when unsure.
+- **Meetings:** keep with Calendar start–end, rounded to the nearest 15 m (the selects have 15 m options only; real time goes in Description). Remove meetings the user declined or that are not on their Calendar. A meeting attended but never answered still counts — ask only when unsure.
 - **Jira drafts:** keep a card only if that day has evidence for it; otherwise propose **Delete** with "no evidence this day".
 - **Same card on several days:** each day's entry names a different event (TC written → TC reviewed → test started → blocked → done) in Description. No new event that day → no entry.
 - **Bug opened that day:** its own entry (reproduce, steps, evidence), longer than a status move.
 - **Support work** (help for customers or developers in Slack or chat) → category Support & Operations.
 - **Evidence with no draft:** propose **+ Add**.
-- **Hours:** 8 h − meetings, split across kept cards by amount of evidence, in 15 m steps, minimum 30 m.
+- **Hours:** read [references/proposal-rules.md](references/proposal-rules.md) at step 3 — work window, overtime, lunch deduction, slot/filler allocation, unanswered or overlapping meetings.
 - **Lunch 12:00–13:00** (unless the workspace guide says otherwise): morning slots end by 12:00, afternoon slots start at 13:00. An entry may sit inside lunch only when evidence shows work in that hour.
+- **No guess in a cell:** a value no rule gives shows `?` plus a numbered question; a value a rule derives is filled, never asked.
 - **Subcategory** (Testing): TC written → Test case design; TC reviewed → Review test case; test run / result → Test execution; data setup → Prepare test data; regression / smoke → matching name. Unsure → ask.
 - **Project — every entry MUST have one:**
 
@@ -107,7 +109,7 @@ Run on the final table, including saved entries that stay, before asking to conf
 **Time**
 - [ ] Every entry has start **and** end, end > start, logged = end − start.
 - [ ] Non-meeting entries are on 15 m steps and ≥ 30 m.
-- [ ] Meetings match Calendar start–end exactly.
+- [ ] Meetings match Calendar start–end rounded to the nearest 15 m.
 - [ ] No two entries in one day overlap (compare sorted start/end pairs).
 - [ ] No entry crosses lunch unless the table cites evidence in that hour.
 - [ ] Day total = sum of entries and ≥ 8 h (or the user agreed otherwise).
@@ -134,13 +136,7 @@ One entry at a time:
 4. Click **Add entry** (draft / new) or **Save** (saved entry). Wait ~6 s before the next call; the list re-renders.
 5. Delete = the entry's Delete, then confirm **Delete entry**.
 
-Gotchas:
-- Subcategory values: Testing → `test-design`, `test-exec`, `regression`, plus generated ids for Smoke testing, Review test case, Prepare test data, Review test result — pick by option text. Meeting → `sprint-ceremony`, Internal, External. Support → `prod-support`, `release-deploy`, `it-support`.
-- Start and end are required — without them **Add entry** silently keeps the dialog open.
-- `+ Add` for a Jira card: type the key into `#j` (no suggestion list), then set Project yourself — it does not fill from the key.
-- The list does **not** refresh after a `+ Add` save — reload before checking, and never re-submit because it "looks missing" (that creates duplicates).
-- Logged-time `+`/`−`: one click per `execute` call. Preset buttons (`15m 30m 1h …`) **set** the value, they do not add.
-- A reload drops injected helpers — re-inject after every reload. A reload may pull new Jira drafts; include them in the next validation.
+Gotchas and failures: read [references/apply-gotchas.md](references/apply-gotchas.md) at step 5, before the first save.
 
 ## Step 6 — Fix-verify (mandatory after saving)
 
