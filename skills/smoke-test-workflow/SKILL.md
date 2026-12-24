@@ -371,15 +371,22 @@ Post to the QA release channel `<QA_RELEASE_CHANNEL_ID>` as bot `<QA_BOT_ID>` (t
 
 1. **Verify the bot first** — `GET /users/@me` must return the expected id. Never send as a different
    bot because the expected one did not resolve.
-2. **Draft the message and get the owner's approval before sending.** Sending is outward-facing.
-   Use the end-of-round bundle, in this order:
-   1. **Pre-checks.** Confirm the message renders: mentions, bold, and line breaks. Confirm both
-      attachment files exist and their names match the message.
-   2. **Decisions popup.** Shown only when questions are queued, such as a BLOCKED verdict or a spec
-      to confirm.
-   3. **One approval popup.** It lists the channel, the bot id, the resolved mention, the full
-      message text, and both file names.
-   4. **Send.** No second approval.
+2. **Send without asking for approval** (owner order, 24 Dec 2026: dev, training and production post by themselves).
+   Send only through the bot's own command, never by a direct Discord call:
+
+   ```bash
+   # one round (dev, training or prod)
+   python3 <QA_TOOLS_ROOT>/smoke/passed_report.py <round dir> --version <tag> --env <env> --auto
+   # a training round and a production round in one post
+   python3 <QA_TOOLS_ROOT>/smoke/passed_report.py --combined <training round> <prod round> --version <tag> --auto
+   ```
+
+   1. **Before it.** Keep the results with the cases that did not pass as `run.full.json` in each round folder. The
+      command refuses a training or production round without it.
+   2. **What it does.** It checks the text, files and numbers, posts, reads the post back, and tells the owner by DM
+      which cases did not pass. The channel shows only what passed. When a case did not pass, the text has no "All".
+   3. **When it refuses.** Fix the cause it names, then run it again. Never post around it.
+   4. **Questions for the owner**, such as a BLOCKED verdict, still go to one decisions popup. The post does not wait.
 3. English, concise. One fact per line. Times as `9 Sep 2026, 3:14 PM`.
 4. To make a mention ping, use `<@id>` **and** `allowed_mentions.users`. Look an id up with
    `GET /guilds/<GUILD_ID>/members/search?query=<name>`.
@@ -455,7 +462,7 @@ grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped)' <WORKDIR>/run.log   # what th
 - **MUST** look at the rendered PDF before sending it.
 - **NEVER** report a harness or VPN failure as a product verdict.
 - **MUST** end the chat report with the measured `Round time:` line.
-- **NEVER** wait for the owner mid-run. Queue the question for the end decisions popup, then send under one approval.
+- **NEVER** wait for the owner mid-run. Queue the question for the end decisions popup; the post does not wait for it.
 - **NEVER** run this against training unless the owner named it for this round — real people work there.
 - **NEVER** touch anything whose title or description contains `RGS`; that is the customer's data.
 - **NEVER** publish the Playwright report publicly without the owner's explicit decision.
